@@ -6,6 +6,7 @@ from modules.alive_hosts import filter_alive_hosts
 from modules.port_scan import scan_ports
 from modules.web_probe import probe_web_services
 from modules.tech_detect import detect_tech
+from modules.vuln_scan import scan_vulnerabilities
 from modules.risk_engine import tag_risks
 from modules.signal_filter import filter_signals
 from modules.prioritizer import prioritize_findings
@@ -19,14 +20,17 @@ ____                      _  __
 |  _ <  __/ (_| (_) | | | |/  \\
 |_| \\_\\___|\\___\\___/|_| |_/_/\\_\\
 \033[0m
-\033[90m Recon Orchestrator v2.1 — Automated Recon Pipeline\033[0m
+\033[90m Recon Orchestrator v2.2 — Automated Recon Pipeline\033[0m
 """
 
 # Used whenever config.yaml is missing or a section/key is absent from it,
 # so the installed `reconx` command works from any directory.
 DEFAULT_CONFIG = {
-    "tools": {"subfinder": True, "nmap": True, "nmap_ports": "1-1000", "httpx": True, "httpx_threads": 50},
-    "scanning": {"rate_limit": 150, "timeout": 10},
+    "tools": {
+        "subfinder": True, "crtsh": True, "nmap": True, "nmap_ports": "1-1000",
+        "httpx": True, "httpx_threads": 50, "nuclei": True,
+    },
+    "scanning": {"rate_limit": 150, "timeout": 10, "nuclei_timeout": 300},
     "behavior": {"verbose": False, "stop_on_error": False},
 }
 
@@ -70,18 +74,20 @@ def load_config():
     return config
 
 
-def print_summary(risk_findings, signal_findings, prioritized, output_file=None):
+def print_summary(risk_findings, signal_findings, vuln_findings, prioritized, output_file=None):
     crit = len([f for f in risk_findings if f["severity"] == "CRITICAL"])
     high = len([f for f in risk_findings if f["severity"] == "HIGH"])
     med = len([f for f in risk_findings if f["severity"] == "MEDIUM"])
     low = len([f for f in risk_findings if f["severity"] == "LOW"])
     sigs = len(signal_findings)
+    vulns = len(vuln_findings)
 
     lines = [
         "",
         "[INF] ─────────────────────────────────────",
         f"[INF] Recon completed",
         f"[INF] Risk findings  → CRIT: {crit} | HIGH: {high} | MED: {med} | LOW: {low}",
+        f"[INF] Vulns found    → {vulns}",
         f"[INF] Signals found  → {sigs}",
         f"[INF] Total findings → {len(prioritized)}",
     ]
@@ -89,7 +95,7 @@ def print_summary(risk_findings, signal_findings, prioritized, output_file=None)
     if prioritized:
         lines.append("[INF] Top findings:")
         for item in prioritized[:10]:
-            text = item["details"]["message"] if item["category"] == "risk" else item["details"]["note"]
+            text = item["details"]["note"] if item["category"] == "signal" else item["details"]["message"]
             lines.append(f"[INF]   {text}")
 
     lines.append("[INF] ─────────────────────────────────────")
@@ -109,14 +115,15 @@ def run_recon(target, config, output_file=None):
     ports = scan_ports(alive, config, output_file)
     web = probe_web_services(alive, config, output_file)
     tech = detect_tech(web, config, output_file)
+    vulns = scan_vulnerabilities(alive, config, output_file)
 
     scan_data = {"ports": ports, "web_services": web, "tech_stack": tech}
 
     risks = tag_risks(scan_data, output_file)
     signals = filter_signals(scan_data, output_file)
-    prioritized = prioritize_findings(risks, signals)
+    prioritized = prioritize_findings(risks, signals, vulns)
 
-    print_summary(risks, signals, prioritized, output_file)
+    print_summary(risks, signals, vulns, prioritized, output_file)
 
 
 def main():
