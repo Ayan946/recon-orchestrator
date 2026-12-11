@@ -1,3 +1,8 @@
+<img width="776" height="383" alt="image" src="https://github.com/user-attachments/assets/36736be0-b225-4b6e-99fc-937ee0148be5" />
+
+
+
+
 # ReconX
 
 A fast, automated reconnaissance pipeline for penetration testers and bug bounty hunters. Chains subdomain enumeration, alive-host detection, port scanning, tech fingerprinting, vulnerability scanning, and risk/signal tagging into a single CLI command — nuclei-style output, config-driven, works out of the box even with no config file.
